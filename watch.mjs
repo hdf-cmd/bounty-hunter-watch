@@ -33,6 +33,20 @@ const save = () => fs.writeFileSync(STATE, JSON.stringify(seen, null, 2));
 const strip = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const days = (iso) => (Date.now() - new Date(iso).getTime()) / 86400000;
 
+/** 带超时与重试的 fetch：服务器上偶发 fetch failed 不该让整轮作废 */
+async function fetchT(url, opts = {}, ms = 20000, attempts = 2) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  throw lastErr;
+}
+
 function amountOf(text) {
   if (!text) return null;
   const pats = [/\$\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)/, /([0-9][0-9,]*)\s?(?:USD|usd)\b/, /USD\s?([0-9][0-9,]*)/i];
@@ -47,7 +61,7 @@ function amountOf(text) {
 }
 
 async function frantic() {
-  const res = await fetch('https://gofrantic.com/', { headers: { 'user-agent': 'bounty-watch/1.0' } });
+  const res = await fetchT('https://gofrantic.com/', { headers: { 'user-agent': 'bounty-watch/1.0' } });
   if (!res.ok) throw new Error(`gofrantic HTTP ${res.status}`);
   const html = await res.text();
   const rows = [...html.matchAll(/<li data-tab="([^"]+)">([\s\S]*?)<\/li>/g)];
@@ -82,7 +96,7 @@ async function github() {
   const queries = ['label:bounty state:open', 'bounty in:title state:open', '"USD" bounty in:title state:open'];
   const issues = new Map();
   for (const q of queries) {
-    const r = await fetch(`https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=30`, { headers: H });
+    const r = await fetchT(`https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=30`, { headers: H });
     if (!r.ok) {
       log(`github query ${r.status} ${q}`);
       continue;
@@ -101,7 +115,7 @@ async function github() {
   const out = [];
   for (const it of issues.values()) {
     try {
-      const r = await fetch(`https://api.github.com/repos/${it.owner}/${it.repo}`, { headers: H });
+      const r = await fetchT(`https://api.github.com/repos/${it.owner}/${it.repo}`, { headers: H });
       if (!r.ok) continue;
       const m = await r.json();
       if (m.archived || m.disabled) continue;
@@ -145,7 +159,7 @@ async function push(it) {
     : /oapi\.dingtalk/.test(hook) ? 'dingtalk'
     : /open\.feishu/.test(hook) ? 'feishu' : 'json');
   try {
-    const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(kind, text, title, it)) });
+    const r = await fetchT(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(kind, text, title, it)) }, 60000, 1);
     log(`webhook ${r.status} ${kind}`);
   } catch (e) {
     log(`webhook fail: ${e.message}`);
