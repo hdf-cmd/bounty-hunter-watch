@@ -93,10 +93,10 @@ async function github() {
     return [];
   }
   const H = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'bounty-watch' };
-  const queries = ['label:bounty state:open', 'bounty in:title state:open', '"USD" bounty in:title state:open'];
+  const queries = ['label:bounty state:open', 'label:"💎 Bounty" state:open', 'bounty in:title state:open', '"USD" bounty in:title state:open', '"bounty" "good first issue" state:open'];
   const issues = new Map();
   for (const q of queries) {
-    const r = await fetchT(`https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=30`, { headers: H });
+    const r = await fetchT(`https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=50`, { headers: H });
     if (!r.ok) {
       log(`github query ${r.status} ${q}`);
       continue;
