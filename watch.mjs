@@ -121,8 +121,8 @@ async function github() {
       if (m.archived || m.disabled) continue;
       const flags = [];
       if (days(m.created_at) < 60 && m.stargazers_count < 20) flags.push('new-low-star');
-      if (m.forks_count > Math.max(10, m.stargazers_count * 5)) flags.push('fork-farm');
-      if (m.open_issues_count > 300 && m.stargazers_count < 50) flags.push('issue-flood');
+      if (m.forks_count > Math.max(10, m.stargazers_count * 2)) flags.push('fork-farm');
+      if (m.open_issues_count > 2000 || (m.open_issues_count > 300 && m.stargazers_count < 50)) flags.push('issue-flood');
       if (days(m.pushed_at) > 90) flags.push('stale');
       if (days(it.createdAt) > 240) flags.push('old-issue');
       if (flags.length) continue;
